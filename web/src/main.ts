@@ -1,4 +1,5 @@
 import { ExercisePlayer, type Mistake, type Sex } from './player'
+import { getI18n, initialLanguage, languages, saveLanguage, type I18n, type Language } from './i18n'
 
 interface Exercise {
   id: string
@@ -15,7 +16,13 @@ const time = $<HTMLInputElement>('time')
 const search = $<HTMLInputElement>('search')
 const filter = $<HTMLSelectElement>('muscle')
 const message = $('message')
+const languagePicker = $<HTMLSelectElement>('language')
+const speed = $<HTMLSelectElement>('speed')
+const heading = document.querySelector<HTMLElement>('#library h1')!
+const description = document.querySelector<HTMLMetaElement>('meta[name="description"]')
 
+let lang: Language = initialLanguage()
+let t: I18n = getI18n(lang)
 let exercises: Exercise[] = []
 let shown: Exercise[] = []
 let current: Exercise | undefined
@@ -72,7 +79,66 @@ function press() {
   for (const b of document.querySelectorAll<HTMLElement>('[data-sex]')) {
     b.setAttribute('aria-pressed', String(b.dataset.sex === sex))
   }
-  $('play').textContent = player.playing ? 'Pause' : 'Play'
+  $('play').textContent = player.playing ? t.pause : t.play
+}
+
+function applyLanguage() {
+  document.documentElement.lang = t.lang
+  description?.setAttribute('content', t.description)
+  heading.textContent = t.title
+  languagePicker.setAttribute('aria-label', t.language)
+  search.placeholder = t.search
+  search.setAttribute('aria-label', t.searchExercises)
+  filter.setAttribute('aria-label', t.muscle)
+  $('stage').setAttribute('aria-label', t.stage)
+  $('muscles').setAttribute('aria-label', t.workingMuscles)
+  $('sex').setAttribute('aria-label', t.body)
+  for (const b of document.querySelectorAll<HTMLElement>('[data-sex]')) {
+    b.textContent = b.dataset.sex === 'female' ? t.female : t.male
+  }
+  $('form').setAttribute('aria-label', t.form)
+  for (const b of document.querySelectorAll<HTMLElement>('[data-form]')) {
+    b.textContent = b.dataset.form === 'wrong' ? t.wrongForm : t.correctForm
+  }
+  $('mistakes').setAttribute('aria-label', t.commonMistakes)
+  $('previous').setAttribute('aria-label', t.previousExercise)
+  $('next').setAttribute('aria-label', t.nextExercise)
+  time.setAttribute('aria-label', t.frame)
+  speed.setAttribute('aria-label', t.speed)
+  document.title = current ? `${t.exerciseName(current.id, current.name)} · ${t.titleSuffix}` : t.titleSuffix
+}
+
+function buildMuscles() {
+  const names = [...new Set(exercises.flatMap((e) => e.muscles.map((m) => m.name)))].sort((a, b) =>
+    t.muscleName(a).localeCompare(t.muscleName(b), t.lang),
+  )
+  const selected = filter.value
+  filter.replaceChildren(new Option(t.allMuscles, ''), ...names.map((name) => new Option(t.muscleName(name), name)))
+  filter.value = selected
+}
+
+function renderCurrent() {
+  if (!current) return
+  const name = t.exerciseName(current.id, current.name)
+  document.title = `${name} · ${t.titleSuffix}`
+  $('name').textContent = name
+  $('muscles').replaceChildren(
+    ...current.muscles.map((m, i) => chip(t.muscleName(m.name), () => pickMuscle(muscle === i + 1 ? 0 : i + 1))),
+  )
+  $('mistakes').replaceChildren(
+    ...current.mistakes.map((m) => chip(t.mistakeLabel(m.label), () => (mistake?.id === m.id && wrong ? show(null, false) : show(m, true)))),
+  )
+  press()
+}
+
+function changeLanguage(next: Language) {
+  lang = next
+  t = getI18n(lang)
+  saveLanguage(lang)
+  applyLanguage()
+  buildMuscles()
+  renderCurrent()
+  list()
 }
 
 async function open() {
@@ -84,10 +150,7 @@ async function open() {
   mistake = null
   wrong = false
   $('forms').hidden = !next.mistakes.length
-  document.title = `${next.name} · TalktoFit 3D Exercises`
-  $('name').textContent = next.name
-  $('muscles').replaceChildren(...next.muscles.map((m, i) => chip(m.name, () => pickMuscle(muscle === i + 1 ? 0 : i + 1))))
-  $('mistakes').replaceChildren(...next.mistakes.map((m) => chip(m.label, () => (mistake?.id === m.id && wrong ? show(null, false) : show(m, true)))))
+  renderCurrent()
   time.max = String(next.frames - 1)
   mark()
   press()
@@ -97,7 +160,7 @@ async function open() {
   } catch (error) {
     if (current !== next || (error instanceof DOMException && error.name === 'AbortError')) return
     console.error(error)
-    say('This exercise could not be loaded. Check your connection and try again.')
+    say(t.loadError)
   }
 }
 
@@ -113,18 +176,22 @@ function mark() {
 }
 
 function list() {
-  const words = search.value.toLowerCase().split(/\s+/)
+  const words = search.value.toLowerCase().split(/\s+/).filter(Boolean)
   shown = exercises.filter(
-    (e) => words.every((w) => e.name.toLowerCase().includes(w)) && (!filter.value || e.muscles.some((m) => m.name === filter.value)),
+    (e) =>
+      words.every((w) =>
+        [t.exerciseName(e.id, e.name), e.name].some((name) => name.toLowerCase().includes(w)),
+      ) &&
+      (!filter.value || e.muscles.some((m) => m.name === filter.value)),
   )
-  $('count').textContent = shown.length === 1 ? '1 exercise' : `${shown.length} exercises`
+  $('count').textContent = t.count(shown.length)
   $('list').replaceChildren(
     ...shown.map((e) => {
       const item = document.createElement('li')
       const link = document.createElement('a')
       link.href = `#${e.id}/${sex}`
       link.dataset.id = e.id
-      link.textContent = e.name
+      link.textContent = t.exerciseName(e.id, e.name)
       link.onclick = (event) => {
         if (event.metaKey || event.ctrlKey) return
         event.preventDefault()
@@ -149,6 +216,9 @@ function toggle() {
   press()
 }
 
+languagePicker.replaceChildren(...languages.map((item) => new Option(item.label, item.code)))
+languagePicker.value = lang
+languagePicker.onchange = () => changeLanguage(languagePicker.value as Language)
 $('previous').onclick = () => step(-1)
 $('next').onclick = () => step(1)
 $('play').onclick = toggle
@@ -157,7 +227,7 @@ time.oninput = () => {
   player.seek(Number(time.value))
   press()
 }
-$<HTMLSelectElement>('speed').onchange = (e) => (player.speed = Number((e.target as HTMLSelectElement).value))
+speed.onchange = (e) => (player.speed = Number((e.target as HTMLSelectElement).value))
 search.oninput = filter.onchange = list
 for (const b of document.querySelectorAll<HTMLElement>('[data-sex]')) {
   b.onclick = () => (location.hash = `${current?.id}/${b.dataset.sex}`)
@@ -179,15 +249,17 @@ addEventListener('keydown', (e) => {
   }
 })
 
+applyLanguage()
+
 fetch(`${import.meta.env.BASE_URL}catalog.json`)
   .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
   .then((all: Exercise[]) => {
     exercises = all
-    for (const name of [...new Set(all.flatMap((e) => e.muscles.map((m) => m.name)))].sort()) filter.add(new Option(name))
+    buildMuscles()
     list()
     return open()
   })
   .catch((error) => {
     console.error(error)
-    say('The exercise list could not be loaded.')
+    say(t.listError)
   })

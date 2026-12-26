@@ -12,9 +12,18 @@
   <body>
     <aside id="library">
       <header>
-        <h1>3D Exercises</h1>
-        <input id="search" type="search" placeholder="Search" aria-label="Search exercises" autocomplete="off" />
-        <select id="muscle" aria-label="Muscle"><option value="">All muscles</option></select>
+        <div class="heading">
+          <h1>3D Exercises</h1>
+          <select id="language" aria-label="Language">
+            <option value="en">English</option>
+            <option value="ru">Русский</option>
+            <option value="uk">Українська</option>
+          </select>
+        </div>
+        <div class="filters">
+          <input id="search" type="search" placeholder="Search" aria-label="Search exercises" autocomplete="off" />
+          <select id="muscle" aria-label="Muscle"><option value="">All muscles</option></select>
+        </div>
         <p id="count" role="status"></p>
       </header>
       <ul id="list"></ul>

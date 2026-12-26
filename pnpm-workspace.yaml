@@ -1,0 +1,3 @@
+overrides:
+  minimatch: 11.0.22
+  '@isaacs/nonrecursive-glob-match': 1.1.10
