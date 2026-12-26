@@ -1,5 +1,5 @@
 # Every merge into main becomes a new version: a tag, which is also the version of the Swift package,
-# and a GitHub release. The web player is published as the demo on GitHub Pages.
+# and a GitHub release.
 name: Release
 
 on:
@@ -60,34 +60,3 @@ jobs:
         run: |
           cp android/player/build/outputs/aar/player-release.aar exercise-player.aar
           gh release upload "${{ needs.release.outputs.tag }}" exercise-player.aar --clobber
-
-  site:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: web/dist
-
-  # A job of its own, so that it can run again without a second upload.
-  demo:
-    needs: site
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
-    steps:
-      - id: pages
-        uses: actions/deploy-pages@v5
